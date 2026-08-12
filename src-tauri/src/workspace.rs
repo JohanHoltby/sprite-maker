@@ -19,7 +19,7 @@ fn row_to_workspace(row: &rusqlite::Row<'_>) -> rusqlite::Result<Workspace> {
     })
 }
 
-fn initialize_workspace(path: &Path) -> CommandResult<()> {
+pub(crate) fn initialize_workspace(path: &Path) -> CommandResult<()> {
     for folder in [
         "assets/characters",
         "assets/creatures",

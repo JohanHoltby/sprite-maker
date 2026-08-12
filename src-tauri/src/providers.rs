@@ -29,7 +29,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
-fn find_executable(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_executable(name: &str) -> Option<PathBuf> {
     let search_path = current_provider_environment_path();
     let current_dir = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     if let Ok(path) = which::which_in(name, Some(search_path), current_dir) {
@@ -223,7 +223,7 @@ fn provider_environment_path(
     merge_provider_paths(inherited, login_shell.as_deref(), home)
 }
 
-fn current_provider_environment_path() -> &'static OsString {
+pub(crate) fn current_provider_environment_path() -> &'static OsString {
     static PATH: OnceLock<OsString> = OnceLock::new();
     PATH.get_or_init(|| {
         let inherited = env::var_os("PATH");
@@ -406,7 +406,7 @@ fn emit(
     );
 }
 
-fn parse_codex_line(line: &str) -> (Option<String>, Option<String>, Option<String>) {
+pub(crate) fn parse_codex_line(line: &str) -> (Option<String>, Option<String>, Option<String>) {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
         return (Some(line.to_string()), None, None);
     };
@@ -753,17 +753,20 @@ async fn run_codex(app: AppHandle, run: ProviderRun, mut cancel_rx: oneshot::Rec
     }
 }
 
-fn codex_arguments(
+pub(crate) fn codex_arguments(
     session_id: Option<&str>,
     model: Option<&str>,
     reasoning_effort: Option<&str>,
     reference_paths: &[String],
 ) -> Vec<String> {
+    // Windows has no Seatbelt/Landlock equivalent, so `--sandbox workspace-write`
+    // degrades to a read-only sandbox and every write is auto-rejected. Codex
+    // rejects `--sandbox` alongside `--approve-for-me`, which supplies its own
+    // workspace-write policy and routes escalations through automatic review.
     let mut arguments = if session_id.is_some() {
         vec![
             "exec".into(),
-            "--sandbox".into(),
-            "workspace-write".into(),
+            "--approve-for-me".into(),
             "resume".into(),
             "--json".into(),
             "--skip-git-repo-check".into(),
@@ -771,8 +774,7 @@ fn codex_arguments(
     } else {
         vec![
             "exec".into(),
-            "--sandbox".into(),
-            "workspace-write".into(),
+            "--approve-for-me".into(),
             "--json".into(),
             "--skip-git-repo-check".into(),
         ]
@@ -1187,8 +1189,7 @@ mod tests {
             ),
             [
                 "exec",
-                "--sandbox",
-                "workspace-write",
+                "--approve-for-me",
                 "resume",
                 "--json",
                 "--skip-git-repo-check",

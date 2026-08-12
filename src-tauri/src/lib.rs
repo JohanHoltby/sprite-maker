@@ -1,5 +1,6 @@
 mod animations;
 mod assets;
+mod cli;
 mod conversations;
 mod database;
 mod error;
@@ -26,6 +27,11 @@ pub struct AppState {
 }
 
 pub fn run() {
+    // Headless subcommands short-circuit the desktop app. Unrecognised
+    // arguments fall through so normal launches are unaffected.
+    if cli::try_run_cli() {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

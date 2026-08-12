@@ -93,6 +93,80 @@ sprite-maker generate --workspace ./ws --prompt "a dungeon tileset, six items" \
   --command pack
 ```
 
+### Holding a consistent art style
+
+Generation is non-deterministic, so **style consistency is something you engineer,
+not something you get.** Two levers, and you need both:
+
+**Lever 1 — say the palette in words.** Text steering beats image steering for
+colour. Name hex values and the colours to avoid:
+
+```bash
+--prompt "a dungeon chest. Palette: violet-black #251B31, royal purple #50275E,
+          magenta glow #D75268, burnt orange #85432A candlelight.
+          NOT warm brown or tan stone. Dark, eldritch, cute-but-grim."
+```
+
+**Lever 2 — attach small, targeted references.**
+
+```bash
+sprite-maker generate --workspace ./ws --prompt "a dungeon chest" \
+  --reference-category palette   --reference ./refs/style-palette.png \
+  --reference-category art_style --reference ./refs/style-tiles.png
+```
+
+Categories are **positional**: each `--reference-category` applies to every
+`--reference` after it, until the next one. Default is `art_style`. Max 5
+references.
+
+#### Crop your references. Do not attach the moodboard.
+
+The single highest-impact rule here. A large moodboard collage is a **bad**
+style reference: the palette is a tiny fraction of its pixels, and the model
+averages everything it sees — including UI chrome, typography, and text labels
+it may try to reproduce as art.
+
+Observed failure: a 1536×1024 moodboard with a correct dark-violet palette
+produced **warm brown/tan** tiles — competent, but the wrong game.
+
+Instead, crop it into 100–500px single-purpose images:
+
+| Crop | Category | Purpose |
+|---|---|---|
+| Palette swatches only | `palette` | Colour, nothing else |
+| 3–4 representative tiles | `art_style` | Rendering, outlines, shading |
+| Character/mob row | `character_appearance` | Proportions, silhouette |
+
+```python
+# Crop a moodboard into targeted references (proportional boxes).
+from PIL import Image
+img = Image.open("moodboard.png"); W, H = img.size
+for name, (l, t, r, b) in {
+    "style-palette.png": (0.620, 0.135, 0.725, 0.300),
+    "style-tiles.png":   (0.283, 0.500, 0.625, 0.620),
+}.items():
+    img.crop((int(l*W), int(t*H), int(r*W), int(b*H))).save(name)
+```
+
+Sample the swatch centres to get exact hex values for lever 1, so the words and
+the images agree.
+
+#### Keeping style across many runs
+
+1. Build the crops **once**; store them beside the project, not in the workspace
+   (the workspace is disposable).
+2. Keep a single **style string** — the palette sentence — and paste it into
+   every prompt verbatim. Drift comes from rewording it.
+3. Pass the **same** references every run, in the same categories.
+4. Generate related assets in **one `--command pack` run** rather than separately.
+   One run shares one context, so a pack is far more internally consistent than
+   six individual runs.
+5. Once a sprite is right, **promote it to a reference** for later runs
+   (`--reference-category art_style`). This is the strongest anchor available:
+   real output beats a moodboard.
+6. Verify by eye. Nothing in the pipeline checks that output matches the style —
+   open the PNGs.
+
 ### Exit codes
 
 | Code | Meaning |
